@@ -7,6 +7,7 @@ const money = amount => amount.toLocaleString('ru-RU') + '\u00a0₽';
 const wrap = n => (n + PIZZAS.length) % PIZZAS.length;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const photo = n => n < 2 ? 'assets/'+PIZZAS[n].id+'-hd.webp' : 'assets/pizza/' + PIZZAS[n].id + '.webp';
+const snackPhoto = id => 'assets/snack/'+id+'.webp';
 const face = (n, side='') => `<span class="face ${side} ${n<2?'hd':''}"><img draggable="false" alt="" src="${photo(n)}"></span>`;
 const pie = ({a,b}) => `<span class="pie">${b==null ? face(a) : face(a,'l') + face(b,'r')}</span>`;
 const pressed = (element, yes) => element.setAttribute('aria-pressed',String(yes));
@@ -15,23 +16,30 @@ function motion(el,frames,duration=380,easing='cubic-bezier(.16,.76,.22,1)'){
   return el.animate(frames,{duration,easing});
 }
 
-// Cart data contains only menu indices, sizes and quantities. Contact data stays in the form.
+// Only product choices and quantities are stored. Contact data stays in the form.
 let branch = 0, lines = [], orderDraft = null;
 const locationData = () => STORE.branches[branch];
 function valid(index){return Number.isInteger(index) && !!PIZZAS[index]}
+function validLine(line){
+  if(!line || !Number.isInteger(line.qty) || line.qty<1 || line.qty>99)return false;
+  if(line.extra){
+    const item=byId.get(line.extra);
+    return available(item,locationData()) && Number.isInteger(line.variant) && !!item.variants[line.variant];
+  }
+  return valid(line.a) && (line.b===null||valid(line.b)) && locationData().sizes.includes(line.size);
+}
 try {
   const saved = JSON.parse(sessionStorage.getItem('chicago-basket-v1'));
   if(saved && Number.isInteger(saved.branch) && STORE.branches[saved.branch]) {
     branch=saved.branch;
-    if(Array.isArray(saved.lines)) lines=saved.lines.filter(l=>l && valid(l.a) && (l.b===null||valid(l.b)) &&
-      locationData().sizes.includes(l.size) && Number.isInteger(l.qty) && l.qty>0 && l.qty<=99);
+    if(Array.isArray(saved.lines)) lines=saved.lines.filter(validLine);
   }
 } catch {}
 function updateBasket(){
   const count=lines.reduce((acc,l)=>acc+l.qty,0);
   $('#count').hidden=!count;
   $('#count').textContent=count;
-  $('#basket').setAttribute('aria-label',count?'Корзина, пицц: '+count:'Корзина');
+  $('#basket').setAttribute('aria-label',count?'Корзина, товаров: '+count:'Корзина');
   try{sessionStorage.setItem('chicago-basket-v1',JSON.stringify({branch,lines}))}catch{}
 }
 
@@ -42,14 +50,22 @@ function unitPrice(n,diameter) {
   const b=locationData();
   return b[PIZZAS[n].seafood?'seafood':'prices'][b.sizes.indexOf(diameter)];
 }
-function price({a,b,size}) {
+function price({a,b,size,extra,variant}) {
+  if(extra)return byId.get(extra).variants[variant].price;
   const first=unitPrice(a,size);
   if(b===null) return first;
   const second=unitPrice(b,size);
   return STORE.halves==='higher'?Math.max(first,second):(first+second)/2;
 }
 const sum = ()=>lines.reduce((acc,l)=>acc+price(l)*l.qty,0);
-const names = line => line.b===null?PIZZAS[line.a].name:'½ '+PIZZAS[line.a].name+' + ½ '+PIZZAS[line.b].name;
+function names(line){
+  if(!line.extra)return line.b===null?PIZZAS[line.a].name:'½ '+PIZZAS[line.a].name+' + ½ '+PIZZAS[line.b].name;
+  const {name,group}=byId.get(line.extra);
+  if(group==='shakes')return 'Коктейль «'+name+'»';
+  if(group==='lemonade')return 'Лимонад «'+name+'»';
+  return name;
+}
+const detail=line=>line.extra?byId.get(line.extra).variants[line.variant].detail:line.size+' см';
 const step = dir => {
   let n=wrap(active()+dir);
   if(split && n===selected[1-side]) n=wrap(n+dir);
@@ -63,6 +79,7 @@ function showBranch(){
   $('#city').textContent=b.city;
   $('#street').textContent=b.street;
   $('#branch').setAttribute('aria-label','Выбрать ресторан, '+b.city+', '+b.street);
+  $$('[data-menu]').forEach(button=>button.hidden=b.extras==='none');
   $('#sizes').innerHTML=b.sizes.map(d=>`<button data-size="${d}">${d} см</button>`).join('');
 }
 function showSize(){
@@ -244,9 +261,11 @@ stage.addEventListener('pointercancel',release);
 stage.addEventListener('click',e=>{if(ignoreClick&&e.detail){e.stopImmediatePropagation();ignoreClick=false}},true);
 
 const sheet=$('#sheet');
+let choosingRestaurant=true;
 let backToOrder=false;
 function openSheet(id,title){
-  ['catalog','locations','checkout'].forEach(key=>$('#'+key).hidden=key!==id);
+  ['catalog','locations','checkout','extras'].forEach(key=>$('#'+key).hidden=key!==id);
+  sheet.classList.toggle('has-extras',id==='extras');
   $('#heading').textContent=title;
   if(!sheet.open){
     sheet.showModal();document.documentElement.classList.add('locked');
@@ -254,6 +273,7 @@ function openSheet(id,title){
   sheet.scrollTop=0;
 }
 function closeSheet(){
+  if(choosingRestaurant)return;
   if(backToOrder){backToOrder=false;return checkout()}
   sheet.close();
 }
@@ -276,9 +296,21 @@ $('#catalog').onclick=e=>{
 };
 function showLocations(fromOrder=false) {
   backToOrder=fromOrder;
-  $('#locations').innerHTML=STORE.branches.map((b,i)=>`<button class="choice" data-branch="${i}" aria-pressed="${branch===i}">
-    <span><small>${b.city}</small><b>${b.street}</b><small>${b.hours} &nbsp;·&nbsp; ${b.sizes.join(', ')} см</small></span>${branch===i?icon('check'):''}</button>`).join('');
-  openSheet('locations','Выбери ресторан');
+  let city='';
+  // Keep the stored branch IDs stable while showing the restaurants in menu order.
+  const sorted=STORE.branches.map((b,i)=>({...b,i})).sort((a,b)=>(a.order??a.i)-(b.order??b.i));
+  $('#locations').innerHTML=sorted.map(b=>{
+    const heading=city!==b.city?`<h3>${b.city}</h3>`:'';
+    city=b.city;
+    const current=branch===b.i&&(!choosingRestaurant||lines.length>0);
+    return `${heading}<button class="choice" data-branch="${b.i}" aria-pressed="${current}">
+      ${icon('pin')}<span><b>${b.address}</b><small>${b.hours} &nbsp;·&nbsp; ${b.floor}</small></span>
+      ${icon(current?'check':'right')}</button>`;
+  }).join('');
+  sheet.classList.toggle('welcome',choosingRestaurant);
+  $('#close').hidden=choosingRestaurant;
+  openSheet('locations','Выберите ресторан');
+  if(choosingRestaurant)$('#heading').focus({preventScroll:true});
 }
 $('#branch').onclick=()=>showLocations();
 $('#current').onclick=()=>showLocations(true);
@@ -286,40 +318,136 @@ $('#locations').onclick=e=>{
   const button=e.target.closest('[data-branch]');
   if(!button)return;
   const next=+button.dataset.branch;
-  if(branch===next)return closeSheet();
-  const sizes=STORE.branches[next].sizes, max=sizes.at(-1);
-  if(lines.some(l=>!sizes.includes(l.size)) || !sizes.includes(size)){
-    if(!confirm('В этом ресторане нет пиццы 70 см. Заменить её на '+max+' см и пересчитать стоимость?'))return;
-    if(!sizes.includes(size))size=max;
-    lines.forEach(l=>{if(!sizes.includes(l.size))l.size=max});
-  }
+  const target=STORE.branches[next],sizes=target.sizes, max=sizes.at(-1);
+  const missing=lines.filter(l=>l.extra&&!available(byId.get(l.extra),target));
+  const resize=lines.some(l=>!l.extra&&!sizes.includes(l.size))||!sizes.includes(size);
+  const changes=[];
+  if(resize)changes.push('Пицца 70 см будет заменена на '+max+' см.');
+  if(missing.length)changes.push('Из заказа будут удалены недоступные позиции — '+missing.map(names).join(', ')+'.');
+  if(changes.length&&!confirm(changes.join('\n')+'\nСменить ресторан и пересчитать заказ?'))return;
+  if(!sizes.includes(size))size=max;
+  lines=lines.filter(l=>!missing.includes(l));
+  lines.forEach(l=>{if(!l.extra&&!sizes.includes(l.size))l.size=max});
+  choosingRestaurant=false;
+  sheet.classList.remove('welcome');
+  $('#close').hidden=false;
   branch=next;showBranch();showSize();updateBasket();closeSheet();
 };
+const chosenVariant=new Map();
+let group='cold';
+function productImage({art}){
+  if(typeof art==='number'){
+    const x=(art%4)*100/3,y=Math.floor(art/4)*100/3;
+    return `<span class="glass" style="background-position:${x}% ${y}%"></span>`;
+  }
+  if(['cheese','ketchup'].includes(art))return `<span class="sauce ${art}"></span>`;
+  return `<img alt="" src="${snackPhoto(art)}">`;
+}
+function getProductLine(id,variant){
+  return lines.find(l=>l.extra===id&&l.variant===variant);
+}
+function productRow(item){
+  const {id,name,variants}=item;
+  const index=chosenVariant.get(id)??0;
+  const {detail,price}=variants[index];
+  const qty=getProductLine(id,index)?.qty||0;
+  let options=detail?`<small>${detail}</small>`:'';
+  if(variants.length===2){
+    options=`<div class="volumes" role="group" aria-label="Объём, ${name}">${variants.map((v,i)=>
+      `<button data-variant="${i}" aria-pressed="${index===i}">${v.detail}</button>`).join('')}</div>`;
+  }else if(variants.length>2){
+    options=`<select aria-label="Вкус ${name}">${variants.map((v,i)=>
+      `<option value="${i}" ${index===i?'selected':''}>${v.detail}</option>`).join('')}</select>`;
+  }
+  const label=name+' '+detail;
+  return `<div class="product-art">${productImage(item)}</div>
+    <div class="product-info"><b>${name}</b>${options}</div>
+    <div class="product-buy"><strong>${money(price)}</strong>
+    ${qty?`<div class="quantity">
+      <button data-change="-1" aria-label="Уменьшить количество ${label}">${icon('minus')}</button>
+      <span>${qty}</span><button data-change="1" aria-label="Добавить ${label}" ${qty===99?'disabled':''}>${icon('plus')}</button>
+    </div>`:`<button class="plus-item" data-change="1" aria-label="Добавить ${label}">${icon('plus')}</button>`}</div>`;
+}
+function showProductFooter(){
+  $('#to-order span').textContent=lines.length?'К заказу':'К пиццам';
+  $('#to-order strong').textContent=lines.length?money(sum()):'';
+}
+function showProducts(key){
+  group=key;
+  const snack=group==='snacks';
+  const products=EXTRAS.filter(item=>available(item,locationData()));
+  const groups=Object.keys(GROUPS).filter(k=>k!=='snacks'&&products.some(p=>p.group===k));
+  $('#drink-groups').hidden=snack||groups.length<2;
+  $('#drink-groups').innerHTML=groups.map(k=>`<button data-group="${k}" aria-pressed="${group===k}">${GROUPS[k]}</button>`).join('');
+  $('#products').innerHTML=products.filter(p=>p.group===group).map(p=>`<div class="product" data-product="${p.id}">${productRow(p)}</div>`).join('');
+  $('#switch-menu').innerHTML=snack?icon('drink')+'Напитки':icon('snack')+'Снеки';
+  showProductFooter();
+  openSheet('extras',snack?'Снеки':'Напитки');
+  $('#products').scrollTop=0;
+  motion($('#products'),[{opacity:.4,transform:'translateY(6px)'},{opacity:1,transform:'none'}],230);
+}
+$$('[data-menu]').forEach(button=>button.onclick=()=>{
+  backToOrder=!!button.closest('#checkout');
+  showProducts(button.dataset.menu);
+});
+$('#switch-menu').onclick=()=>showProducts(group==='snacks'?'cold':'snacks');
+$('#drink-groups').onclick=e=>{
+  const button=e.target.closest('[data-group]');
+  if(button)showProducts(button.dataset.group);
+};
+function changeProduct(row,variant,delta=0){
+  const id=row.dataset.product;
+  chosenVariant.set(id,variant);
+  if(delta){
+    const l=getProductLine(id,variant);
+    if(l) {
+      l.qty=Math.min(99,l.qty+delta);
+      if(l.qty<1)lines.splice(lines.indexOf(l),1);
+    }else if(delta>0)lines.push({extra:id,variant,qty:1});
+    updateBasket();showProductFooter();
+  }
+  row.innerHTML=productRow(byId.get(id));
+  if(delta)motion(row.querySelector('.product-art'),[{transform:'scale(.94)'},{transform:'scale(1.09)'},{transform:'none'}],280);
+}
+$('#products').onclick=e=>{
+  const button=e.target.closest('button');
+  if(!button)return;
+  const row=button.closest('[data-product]');
+  const variant=Number(button.dataset.variant??chosenVariant.get(row.dataset.product)??0);
+  changeProduct(row,variant,Number(button.dataset.change||0));
+  if(e.detail===0)row.querySelector('[aria-pressed=true], [data-change="1"]')?.focus({preventScroll:true});
+};
+$('#products').onchange=e=>{
+  if(e.target.matches('select'))changeProduct(e.target.closest('[data-product]'),+e.target.value);
+};
+$('#to-order').onclick=()=>{
+  backToOrder=false;
+  if(lines.length)checkout();
+  else closeSheet();
+};
+
 function destination(){
   const raw=(locationData().whatsapp || STORE.whatsapp).replace(/\D/g,'');
-  if(raw==='70000000000')return ''; // Не адресуем заказ фиктивному номеру.
   return /^[1-9]\d{7,14}$/.test(raw)?raw:'';
 }
 function renderLines(){
   $('#lines').innerHTML=lines.length?lines.map((l,i)=>`<div class="line" data-line="${i}">
-    <div class="thumb">${pie(l)}</div>
-    <div><b>${names(l)}</b><small>${l.size} см · ${money(price(l)*l.qty)}</small></div>
+    <div class="thumb ${l.extra?'extra-art':''}">${l.extra?productImage(byId.get(l.extra)):pie(l)}</div>
+    <div><b>${names(l)}</b><small>${[detail(l),money(price(l)*l.qty)].filter(Boolean).join(' · ')}</small></div>
     <div class="quantity">
       <button data-qty="-1" aria-label="${l.qty===1?'Удалить':'Уменьшить количество'} ${names(l)}">${icon(l.qty===1?'cross':'minus')}</button>
       <span>${l.qty}</span><button data-qty="1" aria-label="Увеличить количество ${names(l)}" ${l.qty===99?'disabled':''}>${icon('plus')}</button>
-    </div></div>`).join(''):'<p class="empty">В корзине пока нет пиццы</p>';
-  $('#more span').textContent=lines.length?'Добавить ещё пиццу':'Выбрать пиццу';
+    </div></div>`).join(''):'<p class="empty">Корзина пока пуста</p>';
+  $('#more span').textContent=locationData().extras==='none'?'Добавить пиццу':'Пицца';
   $('#form').hidden=!lines.length;
   $('.total strong').textContent=money(sum());
   $('#heading').textContent=lines.length?'Твой заказ':'Корзина';
-  updateBasket();
+  updateBasket();updateMessage();
 }
 function checkout(){
   const b=locationData();
   $('#current span').textContent=b.city+', '+b.street;
-  const demo=(b.whatsapp||STORE.whatsapp).replace(/\D/g,'')==='70000000000';
-  $('#route').textContent=demo?'Тестовый номер +7 000 000-00-00. Выбери чат в WhatsApp.':
-    destination()?'Отправь готовое сообщение в чате ресторана.':'В WhatsApp выбери чат ресторана и отправь готовое сообщение.';
+  $('#route').textContent=destination()?'WhatsApp ресторана · '+phoneNumber(destination()):'В WhatsApp выбери чат ресторана.';
   renderLines();openSheet('checkout',$('#heading').textContent);
 }
 $('#basket').onclick=checkout;
@@ -339,7 +467,7 @@ $('#more').onclick=()=>{orderDraft=null;closeSheet()};
 $('#order').onclick=async()=>{
   if(orderDraft && lines.includes(orderDraft))return checkout();
   const pizza=current();
-  const matches=l=>l.size===size && (l.a===pizza.a && l.b===pizza.b || l.a===pizza.b && l.b===pizza.a);
+  const matches=l=>!l.extra && l.size===size && (l.a===pizza.a && l.b===pizza.b || l.a===pizza.b && l.b===pizza.a);
   let line=lines.find(matches);
   if(line && line.qty<99)line.qty++;
   else if(!line){line={...pizza,qty:1};lines.push(line)}
@@ -364,20 +492,42 @@ function phoneNumber(value) {
   if(!/^7\d{10}$/.test(digits))return '';
   return '+7 '+digits.slice(1,4)+' '+digits.slice(4,7)+'-'+digits.slice(7,9)+'-'+digits.slice(9);
 }
-function whatsappLink({address,phone,customer}){
-  const b=locationData();
-  const message=[
-    'Здравствуйте! Я хочу заказать пиццу с доставкой.',
-    '', 'Ресторан Pizza Chicago: '+b.city+', '+b.street,
-    ...lines.map((l,i)=>(i+1)+'. '+names(l)+', '+l.size+' см, '+l.qty+' шт. — '+money(price(l)*l.qty)),
-    'Примерная сумма без доставки: '+money(sum()),'',
-    'Адрес доставки: '+b.city+', '+address,'Телефон для доставки: '+phone,'Имя: '+customer,
-    '', 'Подтвердите, пожалуйста, заказ, время доставки и итоговую стоимость.'
+function orderMessage({address,phone,customer}){
+  const {city,street}=locationData();
+  const addressLine=address.toLowerCase().includes(city.toLowerCase())?address:city+', '+address;
+  const items=lines.map((l,i)=>{
+    const what=(l.extra?'':'Пицца ')+names(l);
+    return (i+1)+'. '+[what,detail(l),l.qty+' шт.'].filter(Boolean).join(', ');
+  });
+  return [
+    'Филиал — '+city+', '+street,'',...items,'',
+    'Адрес доставки — '+addressLine,
+    'Телефон — '+phone,'Имя — '+customer
   ].join('\n');
-  return 'https://wa.me/'+destination()+'?text='+encodeURIComponent(message);
+}
+function whatsappLink(data){
+  return 'https://wa.me/'+destination()+'?text='+encodeURIComponent(orderMessage(data));
 }
 const form=$('#form');
+function updateMessage(){
+  const {address,phone,customer}=form.elements;
+  $('#message-text').textContent=orderMessage({
+    address:address.value.trim()||'[укажите адрес]',
+    phone:phoneNumber(phone.value.trim())||'[укажите телефон]',
+    customer:customer.value.trim()||'[укажите имя]'
+  });
+}
+$('#message').addEventListener('toggle',()=>{
+  const preview=$('#message');
+  preview.querySelector('summary span').textContent=preview.open?'Скрыть сообщение':'Посмотреть сообщение';
+  if(preview.open){
+    updateMessage();
+    const top=preview.getBoundingClientRect().top-sheet.getBoundingClientRect().top-$('.sheet-head').offsetHeight;
+    sheet.scrollBy({top,behavior:reduced.matches?'instant':'smooth'});
+  }
+});
 form.addEventListener('input',e=>{
+  updateMessage();
   e.target.removeAttribute('aria-invalid');$('#error').textContent='';
 });
 form.onsubmit=e=>{
@@ -399,4 +549,4 @@ form.onsubmit=e=>{
     window.parent.location.assign(link);
   }else window.location.assign(link);
 };
-showBranch();updateBasket();renderPizza();
+showBranch();updateBasket();renderPizza();showLocations();
