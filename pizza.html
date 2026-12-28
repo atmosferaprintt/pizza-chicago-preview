@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf9f7">
+  <meta name="description" content="Pizza Chicago. Выберите пиццу из 24 вкусов или соберите две половинки. Заказ через WhatsApp в Махачкале, Кизилюрте и Хасавюрте.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/webp" href="assets/logo.webp">
+  <link rel="preload" href="assets/board.webp" as="image">
+  <link rel="preload" href="assets/pepperoni-hd.webp" as="image">
+  <link rel="stylesheet" href="styles.css">
+  <title>Pizza Chicago · Собери свою пиццу</title>
+
+  <meta name="robots" content="noindex,nofollow">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://atmosferaprintt.github.io/pizza-chicago-preview/">
+  <meta property="og:title" content="Pizza Chicago · Собери свою пиццу">
+  <meta property="og:description" content="Мобильное демо. Выбери один из 24 вкусов или смешай два в одной пицце.">
+  <meta property="og:image" content="https://atmosferaprintt.github.io/pizza-chicago-preview/preview.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <svg width="0" height="0" class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="bag" viewBox="0 0 24 24"><path d="M5.2 7.5h13.6c.8 0 1.4.6 1.5 1.4l1 10.1a2.1 2.1 0 0 1-2.2 2.3H4.9A2.1 2.1 0 0 1 2.7 19l1-10.1c.1-.8.7-1.4 1.5-1.4Z"/><path d="M8.2 10V6a3.8 3.8 0 0 1 7.6 0v4"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.1" height="7.1" rx="1.8"/><rect x="13.9" y="3" width="7.1" height="7.1" rx="1.8"/><rect x="3" y="13.9" width="7.1" height="7.1" rx="1.8"/><rect x="13.9" y="13.9" width="7.1" height="7.1" rx="1.8"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m14.7 5.5-6.5 6.5 6.5 6.5"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9.3 5.5 6.5 6.5-6.5 6.5"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4.5 12h15M12 4.5v15"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M4.5 12h15"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+    <symbol id="whole" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><g fill="currentColor" stroke="none"><circle cx="9.2" cy="9.1" r="1.6"/><circle cx="16" cy="11.7" r="1.6"/><circle cx="10.6" cy="16" r="1.6"/></g></symbol>
+    <symbol id="mix" viewBox="0 0 24 24"><path d="M10 2.5a9.5 9.5 0 0 0 0 19zm4 0a9.5 9.5 0 0 1 0 19z"/><path d="M14 3a9 9 0 0 1 0 18Z" fill="currentColor"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></symbol>
+    <symbol id="wa" viewBox="0 0 24 24"><path d="m3 21 1.3-4.9a9.3 9.3 0 1 1 3.6 3.6z"/><path fill="currentColor" stroke="none" d="M7.4 7.8c.3-.6.7-.9 1.2-.9h.7c.5 0 .6.2.8.6l.9 2c.2.4 0 .7-.2 1l-.7.8c-.2.2 0 .6.2.9.9 1.2 1.7 1.9 3 2.4.3.2.5.1.7-.1l1-1.2c.2-.3.5-.3.8-.2l2.1 1c.3.2.4.4.4.7-.1 1.6-1.5 2.5-3 2.4-2.2-.2-4.7-1.8-6.2-3.5-1.3-1.6-2.9-4-1.7-5.9Z"/></symbol>
+  </svg>
+  <div class="app">
+    <header>
+      <div class="brand" aria-label="Pizza Chicago"><img src="assets/logo.webp" alt=""><b><small>PIZZA</small>CHICAGO</b></div>
+      <button id="branch" class="branch" aria-haspopup="dialog"><svg><use href="#pin"/></svg><span><small id="city"></small><b id="street"></b></span><svg><use href="#down"/></svg></button>
+      <button id="basket" class="round basket" aria-haspopup="dialog" aria-label="Корзина"><svg><use href="#bag"/></svg><span id="count" hidden></span></button>
+    </header>
+    <main>
+      <div class="picker">
+        <div class="intro">
+          <h1>Выбери <span>вкус</span></h1>
+          <button id="all" aria-haspopup="dialog"><svg><use href="#grid"/></svg>Все 24</button>
+        </div>
+        <div class="rail" id="flavors" role="group" aria-label="Выбор вкуса"></div>
+      </div>
+      <div id="stage" class="stage">
+        <div class="serving">
+          <img class="board" alt="" draggable="false" src="assets/board.webp">
+          <div class="platter" id="platter"></div>
+          <div class="half-hits" hidden>
+            <button data-side="0" aria-label="Выбрать левую половину"></button>
+            <button data-side="1" aria-label="Выбрать правую половину"></button>
+          </div>
+        </div>
+        <button class="peek prev" data-step="-1" aria-label="Предыдущий вкус"><img draggable="false" alt=""></button>
+        <button class="peek next" data-step="1" aria-label="Следующий вкус"><img draggable="false" alt=""></button>
+        <div class="desktop-arrows">
+          <button class="round" data-step="-1" aria-label="Предыдущая пицца"><svg><use href="#left"/></svg></button>
+          <span id="position"></span>
+          <button class="round" data-step="1" aria-label="Следующая пицца"><svg><use href="#right"/></svg></button>
+        </div>
+      </div>
+      <div class="details">
+        <section class="summary" aria-label="Выбранная пицца" aria-live="polite">
+          <div class="title-line">
+            <button class="round" data-step="-1" aria-label="Предыдущая пицца"><svg><use href="#left"/></svg></button>
+            <h2 id="title"></h2>
+            <button class="round" data-step="1" aria-label="Следующая пицца"><svg><use href="#right"/></svg></button>
+          </div>
+          <div id="halves" hidden>
+            <button data-side="0"><small>Левая половина</small><b></b></button>
+            <button data-side="1"><small>Правая половина</small><b></b></button>
+          </div>
+          <p id="description"></p>
+        </section>
+        <div class="controls">
+          <div class="segments" role="group" aria-label="Тип пиццы">
+            <button id="one" aria-pressed="true"><svg><use href="#whole"/></svg>Целая</button>
+            <button id="two" aria-pressed="false"><svg><use href="#mix"/></svg>Смешать</button>
+          </div>
+          <div class="sizes" id="sizes" role="group" aria-label="Диаметр пиццы"></div>
+          <button class="action" id="order" aria-haspopup="dialog"><span>Заказать</span><strong id="price"></strong><i><svg><use href="#arrow"/></svg></i></button>
+        </div>
+      </div>
+    </main>
+  </div>
+  <dialog id="sheet" aria-labelledby="heading">
+    <div class="sheet-inner">
+      <div class="sheet-head"><h2 id="heading"></h2><button class="round" id="close" aria-label="Закрыть" autofocus><svg><use href="#cross"/></svg></button></div>
+      <section id="catalog" hidden></section>
+      <section id="locations" hidden></section>
+      <section id="checkout" hidden>
+        <button id="current" class="current"><svg><use href="#pin"/></svg><span></span><svg><use href="#down"/></svg></button>
+        <div id="lines"></div>
+        <button id="more"><svg><use href="#plus"/></svg><span>Добавить пиццу</span></button>
+        <form id="form" novalidate>
+          <h3>Доставка</h3>
+          <label>Адрес<input name="address" placeholder="Улица, дом, квартира" autocomplete="street-address" maxlength="180" required></label>
+          <div class="pair">
+            <label>Телефон<input name="phone" type="tel" placeholder="+7 999 000-00-00" autocomplete="tel" inputmode="tel" maxlength="25" required></label>
+            <label>Имя<input name="customer" placeholder="Как вас зовут?" autocomplete="given-name" maxlength="60" required></label>
+          </div>
+          <div id="error" role="alert"></div>
+          <div class="total"><b>Примерная сумма</b><strong></strong></div>
+          <p class="note">Стоимость и время доставки уточнит ресторан в WhatsApp.</p>
+          <p class="note" id="route"></p>
+          <button type="submit" class="action"><svg><use href="#wa"/></svg>Заказать<i><svg><use href="#arrow"/></svg></i></button>
+        </form>
+      </section>
+    </div>
+  </dialog>
+  <div id="pack" hidden aria-hidden="true">
+    <div class="carton">
+      <div class="floor"></div><div class="wall front"></div><div class="wall back"></div><div class="wall side-a"></div><div class="wall side-b"></div>
+      <div class="boxed"></div><div class="lid"><div class="inside"></div><div class="print"><img alt="" src="assets/logo.webp"><b>PIZZA CHICAGO</b></div></div>
+    </div>
+  </div>
+  <noscript>Для выбора вкусов и оформления заказа включите JavaScript в браузере.</noscript>
+  <script src="menu.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
